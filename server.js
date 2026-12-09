@@ -29,7 +29,8 @@ const SMTP_SECURE =
     : SMTP_PORT === 465;
 const SMTP_USER = process.env.SMTP_USER || "";
 const SMTP_PASS = process.env.SMTP_PASS || "";
-const SMTP_FROM = process.env.SMTP_FROM || `"Họa Ý Tiên Đồ" <${SMTP_USER || "noreply@hoaytiendo.io.vn"}>`;
+const SMTP_FROM =
+  process.env.SMTP_FROM || `"Họa Ý Tiên Đồ" <${SMTP_USER || "noreply@hoaytiendo.io.vn"}>`;
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
   console.warn("Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY trong biến môi trường.");
@@ -43,8 +44,9 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// Phục vụ file tĩnh (nếu có thư mục public hoặc assets)
+// Phục vụ file tĩnh (public, public/admin, assets)
 app.use(express.static(path.join(__dirname, "public")));
+app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
 app.use("/assets", express.static(path.join(__dirname, "assets")));
 
 // --- Helper xác thực Admin ---
@@ -205,7 +207,6 @@ async function sendSingleEmail({ to, username, mailType, subject, bodyText, imag
     }
   }
 
-  // Ghi log vào bảng email_logs trên Supabase
   const logPayload = {
     username: username || null,
     email: to,
@@ -231,7 +232,7 @@ app.get("/admin", (req, res) => {
   if (req.query.k) {
     res.cookie("admin_key", req.query.k, { httpOnly: true, sameSite: "lax" });
   }
-  res.sendFile(path.join(__dirname, "public", "admin.html"));
+  res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
 });
 
 app.get("/reset-password", (req, res) => {
@@ -408,7 +409,6 @@ app.get("/api/admin/emails", requireAdminAuth, async (req, res) => {
   return res.json({ ok: true, logs: data || [] });
 });
 
-// Lấy danh sách đăng ký sự kiện (nếu có dùng bảng event_registrations)
 app.get("/api/admin/event-registrations", requireAdminAuth, async (req, res) => {
   const eventCode = req.query.event_code || "";
   let query = supabaseAdmin
@@ -427,11 +427,10 @@ app.get("/api/admin/event-registrations", requireAdminAuth, async (req, res) => 
   return res.json({ ok: true, registrations: data || [] });
 });
 
-// Gửi email cá nhân, theo danh sách đăng ký sự kiện/dán danh sách, hoặc toàn bộ người chơi
 app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
   try {
     const {
-      targetMode = "single", // "single" | "all_players" | "event_list" | "custom_list"
+      targetMode = "single",
       email,
       username,
       eventCode,
@@ -442,7 +441,6 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
       imageUrl = "",
     } = req.body || {};
 
-    // Lấy danh sách người chơi hiện có để đối chiếu
     const { data: players } = await supabaseAdmin.from("player_profiles").select("*");
     const playerList = players || [];
     const validEmails = new Set(
@@ -455,7 +453,7 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
       }
     }
 
-    let recipients = []; // { email, username }
+    let recipients = [];
     let skipped = [];
 
     if (targetMode === "single") {
@@ -488,7 +486,6 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
         if (!em || seen.has(key)) continue;
         seen.add(key);
 
-        // Đối chiếu tài khoản/email có tồn tại trong player_profiles
         if (validEmails.size > 0 && !validEmails.has(key)) {
           skipped.push({ email: em, username: r.username || "", reason: "Không khớp tài khoản/email game" });
           continue;
@@ -499,7 +496,6 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
         });
       }
     } else if (targetMode === "custom_list") {
-      // Hỗ trợ mỗi dòng: "email" hoặc "email,username" hoặc "email|username"
       const lines = String(rawListText)
         .split(/\r?\n/)
         .map((l) => l.trim())
@@ -570,7 +566,7 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
 
 // Fallback 404
 app.use((req, res) => {
-  res.status(404).send("404 Not Found");
+  res.status(404).send("Not Found");
 });
 
 app.listen(PORT, () => {
