@@ -44,10 +44,13 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// Phục vụ file tĩnh (public, public/admin, assets)
+// Phục vụ file tĩnh (public, public/admin, assets, fonts)
 app.use(express.static(path.join(__dirname, "public")));
 app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
 app.use("/assets", express.static(path.join(__dirname, "assets")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
 
 // --- Helper xác thực Admin ---
 function signSessionToken(username) {
@@ -286,6 +289,15 @@ app.post("/api/admin/logout", (req, res) => {
 
 // --- API quản lý người chơi ---
 app.get("/api/admin/players", requireAdminAuth, async (req, res) => {
+  try {
+    const players = await queryPlayersFiltered(req.query.q);
+    return res.json({ ok: true, players });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+app.get("/api/players", requireAdminAuth, async (req, res) => {
   try {
     const players = await queryPlayersFiltered(req.query.q);
     return res.json({ ok: true, players });
