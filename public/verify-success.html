@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Xác nhận thành công - Họa Ý Tiên Đồ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Pinyon+Script&family=Dancing+Script:wght@700&family=Be+Vietnam+Pro:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    @font-face {
+      font-family: 'ThuPhapViet';
+      src:
+        url('/fonts/thu-phap.woff2') format('woff2'),
+        url('/fonts/thu-phap.ttf') format('truetype');
+      font-weight: normal;
+      font-style: normal;
+      font-display: swap;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 110px 24px 28px;
+      font-family: 'Be Vietnam Pro', Arial, sans-serif;
+      color: #f8fafc;
+      background:
+        linear-gradient(rgba(10, 15, 29, 0.55), rgba(10, 15, 29, 0.72)),
+        url("/images/bg.png") center center / cover no-repeat fixed;
+    }
+
+    .outer-brand {
+      position: fixed;
+      top: 16px;
+      left: 24px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 14px;
+    }
+
+    .logo-img {
+      height: 88px;
+      max-width: 220px;
+      width: auto;
+      object-fit: contain;
+      filter: drop-shadow(0 3px 10px rgba(15, 23, 42, 0.35));
+    }
+
+    .logo-img.hidden-img {
+      display: none;
+    }
+
+    .calligraphy-mark {
+      font-family: 'ThuPhapViet', 'Pinyon Script', 'Dancing Script', cursive;
+      font-size: 46px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: 0.5px;
+      padding: 6px 8px 8px 2px;
+      background: linear-gradient(135deg, #fde68a 0%, #f59e0b 55%, #fef3c7 100%);
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.65));
+      white-space: nowrap;
+    }
+
+    .card {
+      max-width: 500px;
+      width: 100%;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid #d4af37;
+      border-radius: 14px;
+      padding: 28px 24px;
+      text-align: center;
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(6px);
+    }
+
+    .badge {
+      width: 56px;
+      height: 56px;
+      margin: 0 auto 14px;
+      border-radius: 50%;
+      background: rgba(34, 197, 94, 0.16);
+      border: 2px solid #22c55e;
+      color: #4ade80;
+      font-size: 28px;
+      line-height: 52px;
+      font-weight: bold;
+    }
+
+    h1 {
+      color: #fbbf24;
+      font-size: 21px;
+      margin: 0 0 10px;
+      letter-spacing: 0.4px;
+    }
+
+    p {
+      color: #e2e8f0;
+      line-height: 1.6;
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+
+    .footer-note {
+      font-size: 13px;
+      color: #94a3b8;
+      margin: 18px 0 0;
+      padding-top: 14px;
+      border-top: 1px solid rgba(212, 175, 55, 0.25);
+    }
+
+    @media (max-width: 640px) {
+      body {
+        padding: 96px 16px 24px;
+      }
+      .outer-brand {
+        top: 12px;
+        left: 16px;
+        gap: 10px;
+      }
+      .logo-img {
+        height: 64px;
+        max-width: 150px;
+      }
+      .calligraphy-mark {
+        font-size: 34px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="outer-brand">
+    <img src="/images/logo.png" alt="Logo Họa Ý Tiên Đồ" class="logo-img" onerror="this.classList.add('hidden-img')" />
+    <span class="calligraphy-mark">Họa Ý Tiên Đồ</span>
+  </div>
+
+  <div class="card">
+    <div class="badge" id="badge">✓</div>
+    <h1 id="title">KÍCH HOẠT TÀI KHOẢN THÀNH CÔNG</h1>
+    <p id="message">Cảm ơn Huynh/Tỷ đã xác nhận tài khoản tại <strong>Họa Ý Tiên Đồ</strong>.</p>
+    <p id="subMessage">Tiên lộ đã khai mở, Huynh/Tỷ hãy quay lại cửa sổ game để đăng nhập ngay nhé.</p>
+    <p class="footer-note" id="footerNote">Ban điều hành Họa Ý Tiên Đồ</p>
+  </div>
+
+  <script>
+    (function () {
+      const hash = window.location.hash || "";
+      const params = new URLSearchParams(hash.replace(/^#/, ""));
+      const errorDesc = params.get("error_description");
+      if (errorDesc) {
+        const badge = document.getElementById("badge");
+        badge.textContent = "!";
+        badge.style.borderColor = "#ef4444";
+        badge.style.color = "#f87171";
+        badge.style.background = "rgba(239, 68, 68, 0.15)";
+        document.getElementById("title").textContent = "LIÊN KẾT KHÔNG HỢP LỆ HOẶC ĐÃ HẾT HẠN";
+        document.getElementById("message").textContent = decodeURIComponent(errorDesc.replace(/\+/g, " "));
+        document.getElementById("subMessage").textContent = "Vui lòng mở lại game và yêu cầu gửi lại email xác nhận.";
+      }
+    })();
+  </script>
+</body>
+</html>
+```[cite: 7]
+
+---
+
+### 4. `package.json` và `.gitignore`
+
+File `package.json`:
+
+```json
+{
+  "name": "game-admin-portal",
+  "version": "1.0.0",
+  "description": "Web Admin + API quản lý tài khoản người chơi",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.1"
+  }
+}
+```
+
+File `.gitignore` (tạo mới ở thư mục gốc `game-admin-portal/.gitignore`):
+
+```gitignore
+node_modules/
+.env
