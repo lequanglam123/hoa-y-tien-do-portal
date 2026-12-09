@@ -16,7 +16,7 @@ const GATE_COOKIE_NAME = 'admin_gate_ok';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const ADMIN_FILE = path.join(PUBLIC_DIR, 'admin.html');
+const ADMIN_FILE = path.join(PUBLIC_DIR, 'admin', 'admin.html');
 
 const bannedUsers = new Set();
 
