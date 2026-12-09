@@ -1,69 +1,77 @@
-require('dotenv').config();
-const express = require('express');
-const crypto = require('crypto');
-const path = require('path');
+require("dotenv").config();
+const path = require("path");
+const crypto = require("crypto");
+const express = require("express");
+const cookieParser = require("cookie-parser");
+const nodemailer = require("nodemailer");
+const { createClient } = require("@supabase/supabase-js");
 
 const app = express();
-const PORT = Number(process.env.PORT || 4000);
-const ADMIN_USER = process.env.ADMIN_USER || 'admin';
-const ADMIN_PASS = process.env.ADMIN_PASS || 'Admin@123456';
-const SECRET = process.env.ADMIN_TOKEN_SECRET || 'change-this-secret-key';
-const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || '';
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
-const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
-const COOKIE_NAME = 'admin_session';
-const GATE_COOKIE_NAME = 'admin_gate_ok';
-const IS_PROD = process.env.NODE_ENV === 'production';
+const PORT = process.env.PORT || 3000;
 
-const PUBLIC_DIR = path.join(__dirname, 'public');
-const ADMIN_FILE = path.join(PUBLIC_DIR, 'admin', 'admin.html');
+// --- Biến môi trường ---
+const SUPABASE_URL = process.env.SUPABASE_URL;
+const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const bannedUsers = new Set();
+const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || "";
+const ADMIN_USER = process.env.ADMIN_USER || "admin";
+const ADMIN_PASS = process.env.ADMIN_PASS || "";
+const ADMIN_TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "change-this-secret";
 
-app.use(express.json());
+const APP_BASE_URL = (process.env.APP_BASE_URL || "https://hoaytiendo.io.vn").replace(/\/+$/, "");
 
-// Tạm thời trả về 404 cho trang chủ /
-app.get('/', (req, res) => {
-  return res.status(404).send('404 - Trang chủ tạm thời đang bảo trì.');
+// Cấu hình SMTP iNET (mail.hoaytiendo.io.vn)
+const SMTP_HOST = process.env.SMTP_HOST || "mail.hoaytiendo.io.vn";
+const SMTP_PORT = Number(process.env.SMTP_PORT || 465);
+const SMTP_SECURE =
+  process.env.SMTP_SECURE !== undefined
+    ? String(process.env.SMTP_SECURE).toLowerCase() === "true"
+    : SMTP_PORT === 465;
+const SMTP_USER = process.env.SMTP_USER || "";
+const SMTP_PASS = process.env.SMTP_PASS || "";
+const SMTP_FROM = process.env.SMTP_FROM || `"Họa Ý Tiên Đồ" <${SMTP_USER || "noreply@hoaytiendo.io.vn"}>`;
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  console.warn("Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY trong biến môi trường.");
+}
+
+const supabaseAdmin = createClient(SUPABASE_URL || "", SUPABASE_SERVICE_ROLE_KEY || "", {
+  auth: { autoRefreshToken: false, persistSession: false },
 });
 
-// Tắt tự động phục vụ index.html cho thư mục gốc
-app.use(express.static(PUBLIC_DIR, { index: false }));
+app.use(express.json({ limit: "2mb" }));
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
 
-function safeEqualText(a, b) {
-  if (typeof a !== 'string' || typeof b !== 'string') return false;
-  const bufA = Buffer.from(a);
-  const bufB = Buffer.from(b);
-  if (bufA.length !== bufB.length) return false;
-  return crypto.timingSafeEqual(bufA, bufB);
-}
+// Phục vụ file tĩnh (nếu có thư mục public hoặc assets)
+app.use(express.static(path.join(__dirname, "public")));
+app.use("/assets", express.static(path.join(__dirname, "assets")));
 
-function signToken(payloadObj) {
-  const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
+// --- Helper xác thực Admin ---
+function signSessionToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ u: username, exp: Date.now() + 7 * 24 * 60 * 60 * 1000 })
+  ).toString("base64url");
   const sig = crypto
-    .createHmac('sha256', SECRET)
-    .update(payloadB64)
-    .digest('base64url');
-  return `${payloadB64}.${sig}`;
+    .createHmac("sha256", ADMIN_TOKEN_SECRET)
+    .update(payload)
+    .digest("base64url");
+  return `${payload}.${sig}`;
 }
 
-function verifyToken(token) {
-  if (!token || typeof token !== 'string') return null;
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [payloadB64, sig] = parts;
-  const expectedSig = crypto
-    .createHmac('sha256', SECRET)
-    .update(payloadB64)
-    .digest('base64url');
-
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length) return null;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+function verifySessionToken(token) {
+  if (!token || !token.includes(".")) return null;
+  const [payload, sig] = token.split(".");
+  if (!payload || !sig) return null;
+  const expected = crypto
+    .createHmac("sha256", ADMIN_TOKEN_SECRET)
+    .update(payload)
+    .digest("base64url");
+  if (sig.length !== expected.length) return null;
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
 
   try {
-    const data = JSON.parse(Buffer.from(payloadB64, 'base64url').toString('utf8'));
+    const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
     if (!data.exp || Date.now() > data.exp) return null;
     return data;
   } catch {
@@ -71,288 +79,500 @@ function verifyToken(token) {
   }
 }
 
-function parseCookies(req) {
-  const header = req.headers.cookie || '';
-  const result = {};
-  header.split(';').forEach((part) => {
-    const idx = part.indexOf('=');
-    if (idx > -1) {
-      const k = part.slice(0, idx).trim();
-      const v = part.slice(idx + 1).trim();
-      result[k] = decodeURIComponent(v);
-    }
-  });
-  return result;
-}
-
-function canOpenAdmin(req) {
+function hasValidAccessKey(req) {
   if (!ADMIN_ACCESS_KEY) return true;
-  const queryKey = String(req.query.k || '');
-  const headerKey = String(req.headers['x-admin-key'] || '');
-  if (safeEqualText(queryKey, ADMIN_ACCESS_KEY) || safeEqualText(headerKey, ADMIN_ACCESS_KEY)) {
-    return true;
-  }
-  const cookies = parseCookies(req);
-  const gate = verifyToken(cookies[GATE_COOKIE_NAME] || '');
-  return Boolean(gate && gate.gate === 'ok');
+  const key = req.query.k || req.headers["x-admin-key"] || req.cookies?.admin_key;
+  return key === ADMIN_ACCESS_KEY;
 }
-
-// Chỉ mở trang quản trị tại /admin cho riêng bạn; người ngoài nhận 404
-app.get(['/admin', '/admin.html'], (req, res) => {
-  if (!canOpenAdmin(req)) {
-    return res.status(404).send('404 - Không tìm thấy trang.');
-  }
-
-  if (ADMIN_ACCESS_KEY) {
-    const gateToken = signToken({
-      gate: 'ok',
-      exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
-    });
-    res.cookie(GATE_COOKIE_NAME, gateToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: IS_PROD,
-      path: '/',
-      maxAge: 1000 * 60 * 60 * 24 * 7,
-    });
-  }
-
-  return res.sendFile(ADMIN_FILE);
-});
 
 function requireAdminAuth(req, res, next) {
-  const authHeader = req.headers.authorization || '';
-  const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const cookies = parseCookies(req);
-  const cookieToken = cookies[COOKIE_NAME] || '';
-  const token = bearerToken || cookieToken;
-
-  const session = verifyToken(token);
+  const authHeader = req.headers.authorization || "";
+  const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : "";
+  const token = req.cookies?.admin_session || bearer;
+  const session = verifySessionToken(token);
   if (!session) {
-    return res.status(401).json({
-      error: 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.',
-      message: 'Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.',
-    });
+    return res.status(401).json({ ok: false, message: "Chưa đăng nhập phiên quản trị." });
   }
-  req.adminUser = session.username;
+  req.admin = session;
   next();
 }
 
-async function supabaseRest(endpoint, options = {}) {
-  if (!SUPABASE_URL || !SUPABASE_KEY) {
-    const err = new Error('Thiếu SUPABASE_URL hoặc key Supabase trong biến môi trường');
-    err.status = 500;
-    throw err;
+// --- Helper gửi Mail qua SMTP iNET ---
+function createMailTransport() {
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
+    return null;
   }
-
-  const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
-  const res = await fetch(url, {
-    ...options,
-    headers: {
-      apikey: SUPABASE_KEY,
-      Authorization: `Bearer ${SUPABASE_KEY}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {}),
+  return nodemailer.createTransport({
+    host: SMTP_HOST,
+    port: SMTP_PORT,
+    secure: SMTP_SECURE,
+    auth: {
+      user: SMTP_USER,
+      pass: SMTP_PASS,
+    },
+    tls: {
+      rejectUnauthorized: false,
     },
   });
-
-  const text = await res.text();
-  let json = null;
-  try {
-    json = text ? JSON.parse(text) : null;
-  } catch {
-    json = text;
-  }
-
-  if (!res.ok) {
-    const rawMsg =
-      typeof json === 'object' && json
-        ? (json.message || json.error || json.hint || JSON.stringify(json))
-        : (text || `Supabase lỗi ${res.status}`);
-    const err = new Error(`Supabase (${res.status}): ${rawMsg}`);
-    err.status = res.status;
-    throw err;
-  }
-
-  return json;
 }
 
-function normalizePlayer(row) {
-  const id = row.user_id || row.id || '';
-  const isBanned = bannedUsers.has(id) || row.activity_state === 'Banned';
-  return {
-    id,
-    user_id: id,
-    username: row.username || '',
-    email: row.email || '',
-    characterName: row.character_name || '',
-    character_name: row.character_name || '',
-    map: row.current_map || '',
-    current_map: row.current_map || '',
-    activityState: isBanned ? 'Banned' : (row.activity_state || 'Hoạt động'),
-    activity_state: isBanned ? 'Banned' : (row.activity_state || 'Hoạt động'),
-    status: isBanned ? 'banned' : 'active',
-    is_online: Boolean(row.is_online),
-    last_saved_utc: row.last_saved_utc || null,
+function escapeHtml(str = "") {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function buildEmailHtml({ mailType, subject, bodyText, imageUrl, username, resetUrl }) {
+  const greetingName = username ? `Huynh/Tỷ <strong>${escapeHtml(username)}</strong>` : "Huynh/Tỷ";
+  const safeBody = escapeHtml(bodyText || "").replace(/\r?\n/g, "<br/>");
+  const safeImageUrl =
+    imageUrl && /^https?:\/\/[^\s"'<>]+$/i.test(imageUrl.trim()) ? imageUrl.trim() : "";
+
+  const typeLabelMap = {
+    activation: "Kích hoạt tài khoản",
+    recovery: "Khôi phục mật khẩu",
+    event: "Sự kiện Họa Ý Tiên Đồ",
+    personal: "Thông báo riêng",
+    notice: "Thông báo hệ thống",
+    error_alert: "Thông báo lỗi hệ thống",
   };
+  const badgeText = typeLabelMap[mailType] || "Thông báo Họa Ý Tiên Đồ";
+
+  const resetBlock = resetUrl
+    ? `<p style="margin:18px 0;">
+         <a href="${escapeHtml(resetUrl)}" style="display:inline-block;padding:10px 18px;background:#1d6fe8;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;">
+           Đặt lại mật khẩu ngay
+         </a>
+       </p>
+       <p style="font-size:12px;color:#64748b;">Hoặc mở liên kết: ${escapeHtml(resetUrl)}</p>`
+    : "";
+
+  const imageBlock = safeImageUrl
+    ? `<div style="margin:16px 0;text-align:center;">
+         <img src="${escapeHtml(safeImageUrl)}" alt="Họa Ý Tiên Đồ" style="max-width:100%;height:auto;border-radius:10px;display:inline-block;" />
+       </div>`
+    : "";
+
+  const defaultClosing =
+    mailType === "activation"
+      ? "Chúc huynh/tỷ hành tẩu thuận lợi, sớm bước lên tiên lộ cùng <strong>Họa Ý Tiên Đồ</strong>. Cảm ơn huynh/tỷ đã tin tưởng đồng hành!"
+      : "Cảm ơn huynh/tỷ đã luôn đồng hành và ủng hộ <strong>Họa Ý Tiên Đồ</strong>!";
+
+  return `
+  <div style="font-family:'Be Vietnam Pro',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;">
+    <div style="background:#0f172a;color:#ffffff;padding:16px 22px;">
+      <div style="font-size:18px;font-weight:700;">Họa Ý Tiên Đồ</div>
+      <div style="font-size:12px;color:#cbd5e1;margin-top:2px;">${escapeHtml(badgeText)}</div>
+    </div>
+    <div style="padding:22px;color:#1e293b;font-size:14px;line-height:1.65;">
+      <p>Kính gửi ${greetingName},</p>
+      <p style="font-weight:600;color:#0f172a;">${escapeHtml(subject || badgeText)}</p>
+      ${safeBody ? `<p>${safeBody}</p>` : ""}
+      ${resetBlock}
+      ${imageBlock}
+      <p style="margin-top:18px;">${defaultClosing}</p>
+    </div>
+  </div>`;
 }
 
-app.post('/api/login', (req, res) => {
-  const { username, password } = req.body || {};
-  if (username !== ADMIN_USER || password !== ADMIN_PASS) {
-    return res.status(401).json({
-      error: 'Sai tài khoản hoặc mật khẩu quản trị.',
-      message: 'Sai tài khoản hoặc mật khẩu quản trị.',
-    });
+async function sendSingleEmail({ to, username, mailType, subject, bodyText, imageUrl, resetUrl }) {
+  const html = buildEmailHtml({ mailType, subject, bodyText, imageUrl, username, resetUrl });
+  const textFallback = `${subject || mailType}\n\n${bodyText || ""}${resetUrl ? `\nLink: ${resetUrl}` : ""}`;
+  const finalSubject = subject || `[Họa Ý Tiên Đồ] ${mailType}`;
+
+  const transport = createMailTransport();
+  let status = "sent";
+  let note = bodyText || "";
+
+  if (!transport) {
+    status = "failed";
+    note = "Chưa cấu hình SMTP_USER / SMTP_PASS trên server";
+  } else {
+    try {
+      await transport.sendMail({
+        from: SMTP_FROM,
+        to,
+        subject: finalSubject,
+        text: textFallback,
+        html,
+      });
+      status = "sent";
+    } catch (err) {
+      status = "failed";
+      note = `SMTP lỗi: ${err.message}`;
+    }
   }
 
-  const token = signToken({
-    username,
-    exp: Date.now() + 1000 * 60 * 60 * 12,
-  });
+  // Ghi log vào bảng email_logs trên Supabase
+  const logPayload = {
+    username: username || null,
+    email: to,
+    mail_type: mailType || "notice",
+    subject: finalSubject,
+    note,
+    status,
+  };
 
-  res.cookie(COOKIE_NAME, token, {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: IS_PROD,
-    path: '/',
-    maxAge: 1000 * 60 * 60 * 12,
-  });
+  const { error: logErr } = await supabaseAdmin.from("email_logs").insert(logPayload);
+  if (logErr) {
+    console.error("Lỗi ghi email_logs:", logErr.message);
+  }
 
-  return res.json({
-    ok: true,
-    username,
-    token,
-  });
+  return { to, username: username || "", status, error: status === "failed" ? note : null };
+}
+
+// --- Routes giao diện ---
+app.get("/admin", (req, res) => {
+  if (!hasValidAccessKey(req)) {
+    return res.status(403).send("Truy cập bị từ chối.");
+  }
+  if (req.query.k) {
+    res.cookie("admin_key", req.query.k, { httpOnly: true, sameSite: "lax" });
+  }
+  res.sendFile(path.join(__dirname, "public", "admin.html"));
 });
 
-app.post('/api/logout', (req, res) => {
-  res.clearCookie(COOKIE_NAME, { path: '/' });
-  res.clearCookie(GATE_COOKIE_NAME, { path: '/' });
+app.get("/reset-password", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "reset-password.html"));
+});
+
+// --- API xác thực Admin ---
+app.post("/api/admin/login", (req, res) => {
+  if (!hasValidAccessKey(req)) {
+    return res.status(403).json({ ok: false, message: "Khóa truy cập không hợp lệ." });
+  }
+  const { username, password } = req.body || {};
+  if (!ADMIN_PASS || username !== ADMIN_USER || password !== ADMIN_PASS) {
+    return res.status(401).json({ ok: false, message: "Sai tài khoản hoặc mật khẩu quản trị." });
+  }
+  const token = signSessionToken(username);
+  res.cookie("admin_session", token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  return res.json({ ok: true, token });
+});
+
+app.post("/api/admin/logout", (req, res) => {
+  res.clearCookie("admin_session");
   return res.json({ ok: true });
 });
 
-app.get('/api/me', requireAdminAuth, (req, res) => {
-  return res.json({ ok: true, username: req.adminUser });
-});
+// --- API quản lý người chơi ---
+app.get("/api/admin/players", requireAdminAuth, async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from("player_profiles")
+    .select("*")
+    .order("username", { ascending: true });
 
-app.get('/api/players', requireAdminAuth, async (req, res) => {
-  try {
-    const q = String(req.query.q || '').trim();
-    let endpoint = 'player_profiles?select=*&order=last_saved_utc.desc.nullslast';
-    if (q) {
-      const encoded = encodeURIComponent(`*${q}*`);
-      endpoint += `&or=(username.ilike.${encoded},character_name.ilike.${encoded},current_map.ilike.${encoded})`;
-    }
-    const rows = await supabaseRest(endpoint);
-    const players = (rows || []).map(normalizePlayer);
-    return res.json({ players });
-  } catch (err) {
-    console.error('[GET /api/players]', err.message);
-    const status = err.status === 401 || err.status === 403 ? 403 : (err.status || 500);
-    const msg = err.message || 'Không tải được danh sách tài khoản.';
-    return res.status(status).json({ error: msg, message: msg });
+  if (error) {
+    return res.status(500).json({ ok: false, message: error.message });
   }
+  return res.json({ ok: true, players: data || [] });
 });
 
-app.post('/api/players/:id/toggle-ban', requireAdminAuth, async (req, res) => {
-  try {
-    const id = String(req.params.id || '').trim();
-    if (!id) {
-      return res.status(400).json({ error: 'Thiếu ID người chơi.', message: 'Thiếu ID người chơi.' });
-    }
-    const nextBanned = !bannedUsers.has(id);
-    if (nextBanned) bannedUsers.add(id);
-    else bannedUsers.delete(id);
-
-    await supabaseRest(`player_profiles?user_id=eq.${encodeURIComponent(id)}`, {
-      method: 'PATCH',
-      headers: { Prefer: 'return=minimal' },
-      body: JSON.stringify({
-        activity_state: nextBanned ? 'Banned' : 'Active',
-        is_online: nextBanned ? false : undefined,
-      }),
-    }).catch(() => {});
-
-    return res.json({
-      ok: true,
-      banned: nextBanned,
-      message: nextBanned ? 'Đã khóa tài khoản.' : 'Đã mở khóa tài khoản.',
-    });
-  } catch (err) {
-    const msg = err.message || 'Không cập nhật được trạng thái khóa.';
-    return res.status(500).json({ error: msg, message: msg });
+app.post("/api/admin/players/toggle-lock", requireAdminAuth, async (req, res) => {
+  const { username, is_locked } = req.body || {};
+  if (!username) {
+    return res.status(400).json({ ok: false, message: "Thiếu tên tài khoản." });
   }
+  const { data, error } = await supabaseAdmin
+    .from("player_profiles")
+    .update({ is_locked: Boolean(is_locked) })
+    .eq("username", username)
+    .select()
+    .single();
+
+  if (error) {
+    return res.status(500).json({ ok: false, message: error.message });
+  }
+  return res.json({ ok: true, player: data });
 });
 
-app.post('/api/players/:id/reset-password', requireAdminAuth, (req, res) => {
+// Tạo link đặt lại mật khẩu và gửi qua email
+app.post("/api/admin/players/reset-password", requireAdminAuth, async (req, res) => {
+  const { username, email, user_id } = req.body || {};
+  if (!email) {
+    return res.status(400).json({ ok: false, message: "Tài khoản này chưa có email để gửi link đặt lại mật khẩu." });
+  }
+
+  const token = crypto.randomBytes(24).toString("hex");
+  const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+  const { error: tokErr } = await supabaseAdmin.from("password_reset_tokens").insert({
+    token,
+    user_id: user_id || null,
+    username: username || null,
+    expires_at: expiresAt,
+    used: false,
+  });
+
+  if (tokErr) {
+    return res.status(500).json({ ok: false, message: `Lỗi tạo mã đặt lại mật khẩu: ${tokErr.message}` });
+  }
+
+  const resetUrl = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}${
+    username ? `&user=${encodeURIComponent(username)}` : ""
+  }`;
+
+  const result = await sendSingleEmail({
+    to: email,
+    username,
+    mailType: "recovery",
+    subject: "Khôi phục mật khẩu tài khoản Họa Ý Tiên Đồ",
+    bodyText:
+      "Hệ thống nhận được yêu cầu đặt lại mật khẩu cho tài khoản của huynh/tỷ. Liên kết có hiệu lực trong 24 giờ.",
+    resetUrl,
+  });
+
   return res.json({
-    ok: true,
-    message: 'Đã ghi nhận yêu cầu đặt lại mật khẩu cho tài khoản.',
+    ok: result.status === "sent",
+    resetUrl,
+    result,
+    message:
+      result.status === "sent"
+        ? "Đã gửi email đặt lại mật khẩu thành công."
+        : result.error || "Gửi email thất bại.",
   });
 });
 
-async function handleGetEmails(req, res) {
+// API đổi mật khẩu thật từ trang /reset-password
+app.post("/api/auth/reset-password", async (req, res) => {
   try {
-    const q = String(req.query.q || '').trim();
-    let endpoint = 'email_logs?select=*&order=created_at.desc';
-    if (q) {
-      const encoded = encodeURIComponent(`*${q}*`);
-      endpoint += `&or=(email.ilike.${encoded},username.ilike.${encoded},email_type.ilike.${encoded},subject.ilike.${encoded})`;
+    const { token, newPassword } = req.body || {};
+    if (!token || typeof token !== "string") {
+      return res.status(400).json({ ok: false, message: "Thiếu mã xác thực đặt lại mật khẩu." });
     }
-    const rows = await supabaseRest(endpoint);
-    return res.json({ emails: rows || [], logs: rows || [] });
-  } catch (err) {
-    console.error('[GET /api/emails]', err.message);
-    const status = err.status === 401 || err.status === 403 ? 403 : (err.status || 500);
-    const msg = err.message || 'Chưa tải được bảng email_logs.';
-    return res.status(status).json({ error: msg, message: msg });
-  }
-}
+    if (!newPassword || typeof newPassword !== "string" || newPassword.length < 6) {
+      return res.status(400).json({ ok: false, message: "Mật khẩu mới cần có ít nhất 6 ký tự." });
+    }
 
-async function handleCreateEmail(req, res) {
+    const { data: tokenRow, error: tokenErr } = await supabaseAdmin
+      .from("password_reset_tokens")
+      .select("*")
+      .eq("token", token)
+      .eq("used", false)
+      .single();
+
+    if (tokenErr || !tokenRow) {
+      return res
+        .status(400)
+        .json({ ok: false, message: "Liên kết đặt lại mật khẩu không hợp lệ hoặc đã được sử dụng." });
+    }
+
+    if (tokenRow.expires_at && new Date(tokenRow.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ ok: false, message: "Liên kết đặt lại mật khẩu đã hết hạn." });
+    }
+
+    if (tokenRow.user_id) {
+      const { error: authErr } = await supabaseAdmin.auth.admin.updateUserById(tokenRow.user_id, {
+        password: newPassword,
+      });
+      if (authErr) {
+        return res.status(500).json({ ok: false, message: `Lỗi cập nhật mật khẩu Auth: ${authErr.message}` });
+      }
+    }
+
+    if (tokenRow.username) {
+      const passwordHash = crypto.createHash("sha256").update(newPassword).digest("hex");
+      await supabaseAdmin
+        .from("player_profiles")
+        .update({ password_hash: passwordHash })
+        .eq("username", tokenRow.username);
+    }
+
+    await supabaseAdmin.from("password_reset_tokens").update({ used: true }).eq("id", tokenRow.id);
+
+    return res.json({ ok: true, message: "Đổi mật khẩu thành công." });
+  } catch (err) {
+    console.error("Reset password error:", err);
+    return res.status(500).json({ ok: false, message: "Lỗi máy chủ khi đặt lại mật khẩu." });
+  }
+});
+
+// --- API quản lý và gửi email ---
+app.get("/api/admin/emails", requireAdminAuth, async (req, res) => {
+  const { data, error } = await supabaseAdmin
+    .from("email_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error) {
+    return res.status(500).json({ ok: false, message: error.message });
+  }
+  return res.json({ ok: true, logs: data || [] });
+});
+
+// Lấy danh sách đăng ký sự kiện (nếu có dùng bảng event_registrations)
+app.get("/api/admin/event-registrations", requireAdminAuth, async (req, res) => {
+  const eventCode = req.query.event_code || "";
+  let query = supabaseAdmin
+    .from("event_registrations")
+    .select("*")
+    .order("created_at", { ascending: false });
+
+  if (eventCode) {
+    query = query.eq("event_code", eventCode);
+  }
+
+  const { data, error } = await query;
+  if (error) {
+    return res.status(500).json({ ok: false, message: error.message });
+  }
+  return res.json({ ok: true, registrations: data || [] });
+});
+
+// Gửi email cá nhân, theo danh sách đăng ký sự kiện/dán danh sách, hoặc toàn bộ người chơi
+app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
   try {
-    const { email, username, email_type, status, subject, note, user_id } = req.body || {};
-    if (!email || !email_type) {
+    const {
+      targetMode = "single", // "single" | "all_players" | "event_list" | "custom_list"
+      email,
+      username,
+      eventCode,
+      rawListText = "",
+      mailType = "notice",
+      subject = "",
+      bodyText = "",
+      imageUrl = "",
+    } = req.body || {};
+
+    // Lấy danh sách người chơi hiện có để đối chiếu
+    const { data: players } = await supabaseAdmin.from("player_profiles").select("*");
+    const playerList = players || [];
+    const validEmails = new Set(
+      playerList.map((p) => (p.email || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const emailToUsername = new Map();
+    for (const p of playerList) {
+      if (p.email) {
+        emailToUsername.set(p.email.trim().toLowerCase(), p.username || "");
+      }
+    }
+
+    let recipients = []; // { email, username }
+    let skipped = [];
+
+    if (targetMode === "single") {
+      const cleanEmail = (email || "").trim();
+      if (!cleanEmail) {
+        return res.status(400).json({ ok: false, message: "Vui lòng nhập email người nhận." });
+      }
+      recipients.push({ email: cleanEmail, username: (username || "").trim() });
+    } else if (targetMode === "all_players") {
+      for (const p of playerList) {
+        const em = (p.email || "").trim();
+        if (em) {
+          recipients.push({ email: em, username: p.username || "" });
+        }
+      }
+    } else if (targetMode === "event_list") {
+      const { data: regs, error: regErr } = await supabaseAdmin
+        .from("event_registrations")
+        .select("*")
+        .eq("event_code", eventCode || "");
+
+      if (regErr) {
+        return res.status(500).json({ ok: false, message: regErr.message });
+      }
+
+      const seen = new Set();
+      for (const r of regs || []) {
+        const em = (r.email || "").trim();
+        const key = em.toLowerCase();
+        if (!em || seen.has(key)) continue;
+        seen.add(key);
+
+        // Đối chiếu tài khoản/email có tồn tại trong player_profiles
+        if (validEmails.size > 0 && !validEmails.has(key)) {
+          skipped.push({ email: em, username: r.username || "", reason: "Không khớp tài khoản/email game" });
+          continue;
+        }
+        recipients.push({
+          email: em,
+          username: r.username || emailToUsername.get(key) || "",
+        });
+      }
+    } else if (targetMode === "custom_list") {
+      // Hỗ trợ mỗi dòng: "email" hoặc "email,username" hoặc "email|username"
+      const lines = String(rawListText)
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+
+      const seen = new Set();
+      for (const line of lines) {
+        const parts = line.split(/[,|\t;]/).map((s) => s.trim());
+        const em = parts[0] || "";
+        const userPart = parts[1] || "";
+        const key = em.toLowerCase();
+
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) {
+          skipped.push({ email: em, username: userPart, reason: "Email không hợp lệ" });
+          continue;
+        }
+        if (seen.has(key)) continue;
+        seen.add(key);
+
+        if (validEmails.size > 0 && !validEmails.has(key)) {
+          skipped.push({ email: em, username: userPart, reason: "Không có trong danh sách tài khoản game" });
+          continue;
+        }
+        recipients.push({
+          email: em,
+          username: userPart || emailToUsername.get(key) || "",
+        });
+      }
+    }
+
+    if (recipients.length === 0) {
       return res.status(400).json({
-        error: 'Thiếu email hoặc loại mail.',
-        message: 'Thiếu email hoặc loại mail.',
+        ok: false,
+        message: "Không có người nhận hợp lệ nào để gửi.",
+        skipped,
       });
     }
-    const created = await supabaseRest('email_logs', {
-      method: 'POST',
-      headers: { Prefer: 'return=representation' },
-      body: JSON.stringify([
-        {
-          user_id: user_id || null,
-          email,
-          username: username || null,
-          email_type,
-          status: status || 'sent',
-          subject: subject || null,
-          note: note || null,
-        },
-      ]),
-    });
-    const record = Array.isArray(created) ? created[0] : created;
+
+    const results = [];
+    for (const rec of recipients) {
+      const r = await sendSingleEmail({
+        to: rec.email,
+        username: rec.username,
+        mailType,
+        subject,
+        bodyText,
+        imageUrl,
+      });
+      results.push(r);
+    }
+
+    const sentCount = results.filter((x) => x.status === "sent").length;
+    const failedCount = results.length - sentCount;
+
     return res.json({
-      ok: true,
-      log: record,
-      message: 'Đã lưu trạng thái email vào lịch sử.',
+      ok: sentCount > 0,
+      message: `Đã xử lý ${results.length} email (${sentCount} gửi thành công, ${failedCount} lỗi).`,
+      sentCount,
+      failedCount,
+      skipped,
+      results,
     });
   } catch (err) {
-    console.error('[POST /api/emails/send]', err.message);
-    const status = err.status === 401 || err.status === 403 ? 403 : (err.status || 500);
-    const msg = err.message || 'Gửi/lưu email thất bại.';
-    return res.status(status).json({ error: msg, message: msg });
+    console.error("Send email batch error:", err);
+    return res.status(500).json({ ok: false, message: "Lỗi máy chủ khi gửi email." });
   }
-}
+});
 
-app.get('/api/emails', requireAdminAuth, handleGetEmails);
-app.get('/api/email-logs', requireAdminAuth, handleGetEmails);
-app.post('/api/emails/send', requireAdminAuth, handleCreateEmail);
-app.post('/api/email-logs', requireAdminAuth, handleCreateEmail);
+// Fallback 404
+app.use((req, res) => {
+  res.status(404).send("404 Not Found");
+});
 
 app.listen(PORT, () => {
-  console.log(`Admin Portal đang chạy tại cổng ${PORT}`);
+  console.log(`Họa Ý Tiên Đồ server đang chạy tại cổng ${PORT}`);
 });
