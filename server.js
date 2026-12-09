@@ -50,6 +50,7 @@ app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
 app.use("/assets", express.static(path.join(__dirname, "assets")));
 app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
 app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "assets", "fonts")));
 app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
 
 // --- Helper xác thực Admin ---
@@ -248,6 +249,29 @@ async function queryPlayersFiltered(q = "") {
   });
 }
 
+async function queryEmailLogsFiltered(q = "") {
+  const term = String(q || "").trim().toLowerCase();
+  const { data, error } = await supabaseAdmin
+    .from("email_logs")
+    .select("*")
+    .order("created_at", { ascending: false })
+    .limit(200);
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []).filter((row) => {
+    if (!term) return true;
+    return (
+      String(row.email || "").toLowerCase().includes(term) ||
+      String(row.username || "").toLowerCase().includes(term) ||
+      String(row.mail_type || "").toLowerCase().includes(term) ||
+      String(row.subject || "").toLowerCase().includes(term)
+    );
+  });
+}
+
 // --- Routes giao diện ---
 app.get("/admin", (req, res) => {
   if (!hasValidAccessKey(req)) {
@@ -380,6 +404,78 @@ app.post("/api/admin/players/reset-password", requireAdminAuth, async (req, res)
   });
 });
 
+// API công khai cho nút "Quên mật khẩu" từ client/game
+app.post("/api/auth/forgot-password", async (req, res) => {
+  try {
+    const identifier = String(req.body?.identifier || req.body?.username || req.body?.email || "").trim();
+    if (!identifier) {
+      return res.status(400).json({ ok: false, message: "Vui lòng nhập tên tài khoản hoặc email." });
+    }
+
+    const { data: players, error: pErr } = await supabaseAdmin
+      .from("player_profiles")
+      .select("*");
+
+    if (pErr) {
+      return res.status(500).json({ ok: false, message: pErr.message });
+    }
+
+    const lowerId = identifier.toLowerCase();
+    const matched = (players || []).find(
+      (p) =>
+        String(p.username || "").trim().toLowerCase() === lowerId ||
+        String(p.email || "").trim().toLowerCase() === lowerId
+    );
+
+    if (!matched || !matched.email) {
+      return res.status(404).json({
+        ok: false,
+        message: "Không tìm thấy tài khoản có email hợp lệ để gửi khôi phục.",
+      });
+    }
+
+    const token = crypto.randomBytes(24).toString("hex");
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+
+    const { error: tokErr } = await supabaseAdmin.from("password_reset_tokens").insert({
+      token,
+      user_id: matched.user_id || null,
+      username: matched.username || null,
+      expires_at: expiresAt,
+      used: false,
+    });
+
+    if (tokErr) {
+      return res.status(500).json({ ok: false, message: `Lỗi tạo mã khôi phục: ${tokErr.message}` });
+    }
+
+    const resetUrl = `${APP_BASE_URL}/reset-password?token=${encodeURIComponent(token)}${
+      matched.username ? `&user=${encodeURIComponent(matched.username)}` : ""
+    }`;
+
+    const result = await sendSingleEmail({
+      to: matched.email,
+      username: matched.username || "",
+      mailType: "recovery",
+      subject: "Khôi phục mật khẩu tài khoản Họa Ý Tiên Đồ",
+      bodyText:
+        "Hệ thống nhận được yêu cầu đặt lại mật khẩu. Liên kết có hiệu lực trong 24 giờ.",
+      resetUrl,
+    });
+
+    return res.json({
+      ok: result.status === "sent",
+      message:
+        result.status === "sent"
+          ? "Đã gửi link đặt lại mật khẩu về email của tài khoản."
+          : result.error || "Không gửi được email.",
+    });
+  } catch (err) {
+    console.error("Forgot password error:", err);
+    return res.status(500).json({ ok: false, message: "Lỗi máy chủ khi xử lý quên mật khẩu." });
+  }
+});
+
 // API đổi mật khẩu thật từ trang /reset-password
 app.post("/api/auth/reset-password", async (req, res) => {
   try {
@@ -436,16 +532,30 @@ app.post("/api/auth/reset-password", async (req, res) => {
 
 // --- API quản lý và gửi email ---
 app.get("/api/admin/emails", requireAdminAuth, async (req, res) => {
-  const { data, error } = await supabaseAdmin
-    .from("email_logs")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(200);
-
-  if (error) {
-    return res.status(500).json({ ok: false, message: error.message });
+  try {
+    const logs = await queryEmailLogsFiltered(req.query.q);
+    return res.json({ ok: true, logs, emails: logs });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
   }
-  return res.json({ ok: true, logs: data || [] });
+});
+
+app.get("/api/emails", requireAdminAuth, async (req, res) => {
+  try {
+    const logs = await queryEmailLogsFiltered(req.query.q);
+    return res.json({ ok: true, logs, emails: logs });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
+  }
+});
+
+app.get("/api/email-logs", requireAdminAuth, async (req, res) => {
+  try {
+    const logs = await queryEmailLogsFiltered(req.query.q);
+    return res.json({ ok: true, logs, emails: logs });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
+  }
 });
 
 app.get("/api/admin/event-registrations", requireAdminAuth, async (req, res) => {
