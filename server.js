@@ -224,6 +224,27 @@ async function sendSingleEmail({ to, username, mailType, subject, bodyText, imag
   return { to, username: username || "", status, error: status === "failed" ? note : null };
 }
 
+async function queryPlayersFiltered(q = "") {
+  const term = String(q || "").trim().toLowerCase();
+  const { data, error } = await supabaseAdmin
+    .from("player_profiles")
+    .select("*")
+    .order("username", { ascending: true });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  return (data || []).filter((p) => {
+    if (!term) return true;
+    return (
+      String(p.username || "").toLowerCase().includes(term) ||
+      String(p.character_name || "").toLowerCase().includes(term) ||
+      String(p.email || "").toLowerCase().includes(term)
+    );
+  });
+}
+
 // --- Routes giao diện ---
 app.get("/admin", (req, res) => {
   if (!hasValidAccessKey(req)) {
@@ -265,15 +286,21 @@ app.post("/api/admin/logout", (req, res) => {
 
 // --- API quản lý người chơi ---
 app.get("/api/admin/players", requireAdminAuth, async (req, res) => {
-  const { data, error } = await supabaseAdmin
-    .from("player_profiles")
-    .select("*")
-    .order("username", { ascending: true });
-
-  if (error) {
-    return res.status(500).json({ ok: false, message: error.message });
+  try {
+    const players = await queryPlayersFiltered(req.query.q);
+    return res.json({ ok: true, players });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
   }
-  return res.json({ ok: true, players: data || [] });
+});
+
+app.get("/players", requireAdminAuth, async (req, res) => {
+  try {
+    const players = await queryPlayersFiltered(req.query.q);
+    return res.json({ ok: true, players });
+  } catch (err) {
+    return res.status(500).json({ ok: false, message: err.message });
+  }
 });
 
 app.post("/api/admin/players/toggle-lock", requireAdminAuth, async (req, res) => {
