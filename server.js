@@ -1,7 +1,6 @@
 require('dotenv').config();
 const express = require('express');
 const crypto = require('crypto');
-const fs = require('fs');
 const path = require('path');
 
 const app = express();
@@ -9,36 +8,35 @@ const PORT = Number(process.env.PORT || 4000);
 const ADMIN_USER = process.env.ADMIN_USER || 'admin';
 const ADMIN_PASS = process.env.ADMIN_PASS || 'Admin@123456';
 const SECRET = process.env.ADMIN_TOKEN_SECRET || 'change-this-secret-key';
+const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || '';
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SUPABASE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || '';
 const COOKIE_NAME = 'admin_session';
+const GATE_COOKIE_NAME = 'admin_gate_ok';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const PUBLIC_DIR = path.join(__dirname, 'public');
-const HOME_FILE = path.join(PUBLIC_DIR, 'index.html');
-const ADMIN_FILE = path.join(PUBLIC_DIR, 'adm.html');
-const VERIFY_FILE = path.join(PUBLIC_DIR, 'verify-success.html');
+const ADMIN_FILE = path.join(PUBLIC_DIR, 'admin.html');
 
 const bannedUsers = new Set();
 
 app.use(express.json());
-app.use(express.static(PUBLIC_DIR));
 
-// Mở trang chủ game khi vào tên miền gốc (không cần gõ /index)
+// Tạm thời trả về 404 cho trang chủ /
 app.get('/', (req, res) => {
-  if (fs.existsSync(HOME_FILE)) {
-    return res.sendFile(HOME_FILE);
-  }
-  if (fs.existsSync(VERIFY_FILE)) {
-    return res.sendFile(VERIFY_FILE);
-  }
-  return res.status(200).send('Họa Ý Tiên Đồ đang vận hành.');
+  return res.status(404).send('404 - Trang chủ tạm thời đang bảo trì.');
 });
 
-// Mở trang quản trị tại /adm (và hỗ trợ /admin nếu gõ nhầm)
-app.get(['/adm', '/adm.html', '/admin', '/admin.html'], (req, res) => {
-  res.sendFile(ADMIN_FILE);
-});
+// Tắt tự động phục vụ index.html cho thư mục gốc
+app.use(express.static(PUBLIC_DIR, { index: false }));
+
+function safeEqualText(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
 
 function signToken(payloadObj) {
   const payloadB64 = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
@@ -86,6 +84,41 @@ function parseCookies(req) {
   });
   return result;
 }
+
+function canOpenAdmin(req) {
+  if (!ADMIN_ACCESS_KEY) return true;
+  const queryKey = String(req.query.k || '');
+  const headerKey = String(req.headers['x-admin-key'] || '');
+  if (safeEqualText(queryKey, ADMIN_ACCESS_KEY) || safeEqualText(headerKey, ADMIN_ACCESS_KEY)) {
+    return true;
+  }
+  const cookies = parseCookies(req);
+  const gate = verifyToken(cookies[GATE_COOKIE_NAME] || '');
+  return Boolean(gate && gate.gate === 'ok');
+}
+
+// Chỉ mở trang quản trị tại /admin cho riêng bạn; người ngoài nhận 404
+app.get(['/admin', '/admin.html'], (req, res) => {
+  if (!canOpenAdmin(req)) {
+    return res.status(404).send('404 - Không tìm thấy trang.');
+  }
+
+  if (ADMIN_ACCESS_KEY) {
+    const gateToken = signToken({
+      gate: 'ok',
+      exp: Date.now() + 1000 * 60 * 60 * 24 * 7,
+    });
+    res.cookie(GATE_COOKIE_NAME, gateToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: IS_PROD,
+      path: '/',
+      maxAge: 1000 * 60 * 60 * 24 * 7,
+    });
+  }
+
+  return res.sendFile(ADMIN_FILE);
+});
 
 function requireAdminAuth(req, res, next) {
   const authHeader = req.headers.authorization || '';
@@ -195,6 +228,7 @@ app.post('/api/login', (req, res) => {
 
 app.post('/api/logout', (req, res) => {
   res.clearCookie(COOKIE_NAME, { path: '/' });
+  res.clearCookie(GATE_COOKIE_NAME, { path: '/' });
   return res.json({ ok: true });
 });
 
