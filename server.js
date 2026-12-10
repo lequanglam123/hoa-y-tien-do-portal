@@ -407,7 +407,7 @@ app.post("/api/admin/players/reset-password", requireAdminAuth, async (req, res)
   });
 });
 
-// API kiểm tra trùng tên tài khoản / tên nhân vật / email trước khi đăng ký hoặc quên mật khẩu
+// API kiểm tra trùng tên tài khoản / tên nhân vật / email
 app.post("/api/auth/check-availability", async (req, res) => {
   try {
     const username = String(req.body?.username || "").trim();
@@ -416,7 +416,7 @@ app.post("/api/auth/check-availability", async (req, res) => {
 
     const { data: players, error: pErr } = await supabaseAdmin
       .from("player_profiles")
-      .select("username, character_name, email");
+      .select("user_id, username, character_name");
 
     if (pErr) {
       return res.status(500).json({ ok: false, message: pErr.message });
@@ -433,11 +433,9 @@ app.post("/api/auth/check-availability", async (req, res) => {
         (p) => String(p.character_name || "").trim().toLowerCase() === characterName.toLowerCase()
       );
 
-    let emailTaken =
-      Boolean(email) &&
-      list.some((p) => String(p.email || "").trim().toLowerCase() === email);
+    let emailTaken = false;
 
-    if (email && !emailTaken) {
+    if (email) {
       let page = 1;
       const perPage = 200;
       while (true) {
