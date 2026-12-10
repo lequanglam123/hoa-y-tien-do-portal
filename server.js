@@ -1,4 +1,5 @@
 require("dotenv").config();
+const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const express = require("express");
@@ -291,6 +292,18 @@ async function queryEmailLogsFiltered(q = "") {
 }
 
 // --- Routes giao diện ---
+app.get("/", (req, res) => {
+  const indexPath = path.join(__dirname, "public", "index.html");
+  const resetPath = path.join(__dirname, "public", "reset-password.html");
+  if (fs.existsSync(indexPath)) {
+    return res.sendFile(indexPath);
+  }
+  if (fs.existsSync(resetPath)) {
+    return res.sendFile(resetPath);
+  }
+  return res.status(404).send("Not Found");
+});
+
 app.get("/admin", (req, res) => {
   if (!hasValidAccessKey(req)) {
     return res.status(403).send("Truy cập bị từ chối.");
@@ -301,7 +314,7 @@ app.get("/admin", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
 });
 
-app.get("/reset-password", (req, res) => {
+app.get(["/reset-password", "/reset-password.html"], (req, res) => {
   res.sendFile(path.join(__dirname, "public", "reset-password.html"));
 });
 
