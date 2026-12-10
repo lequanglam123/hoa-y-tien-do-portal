@@ -293,6 +293,15 @@ async function queryEmailLogsFiltered(q = "") {
 
 // --- Routes giao diện ---
 app.get("/", (req, res) => {
+  const rawUrl = String(req.originalUrl || "");
+  const isRecoveryRedirect =
+    rawUrl.includes("access_token=") || rawUrl.includes("type=recovery");
+
+  const resetPath = path.join(__dirname, "public", "reset-password.html");
+  if (isRecoveryRedirect && fs.existsSync(resetPath)) {
+    return res.sendFile(resetPath);
+  }
+
   const indexPath = path.join(__dirname, "public", "index.html");
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
