@@ -103,6 +103,24 @@ function requireAdminAuth(req, res, next) {
   next();
 }
 
+function handleAdminLogin(req, res) {
+  if (!hasValidAccessKey(req)) {
+    return res.status(403).json({ ok: false, message: "Khóa truy cập không hợp lệ." });
+  }
+  const { username, password } = req.body || {};
+  if (!ADMIN_PASS || username !== ADMIN_USER || password !== ADMIN_PASS) {
+    return res.status(401).json({ ok: false, message: "Sai tài khoản hoặc mật khẩu quản trị." });
+  }
+  const token = signSessionToken(username);
+  res.cookie("admin_session", token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 7 * 24 * 60 * 60 * 1000,
+  });
+  return res.json({ ok: true, token });
+}
+
 // --- Helper gửi Mail qua SMTP iNET ---
 function createMailTransport() {
   if (!SMTP_HOST || !SMTP_USER || !SMTP_PASS) {
@@ -288,23 +306,8 @@ app.get("/reset-password", (req, res) => {
 });
 
 // --- API xác thực Admin ---
-app.post("/api/admin/login", (req, res) => {
-  if (!hasValidAccessKey(req)) {
-    return res.status(403).json({ ok: false, message: "Khóa truy cập không hợp lệ." });
-  }
-  const { username, password } = req.body || {};
-  if (!ADMIN_PASS || username !== ADMIN_USER || password !== ADMIN_PASS) {
-    return res.status(401).json({ ok: false, message: "Sai tài khoản hoặc mật khẩu quản trị." });
-  }
-  const token = signSessionToken(username);
-  res.cookie("admin_session", token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    maxAge: 7 * 24 * 60 * 60 * 1000,
-  });
-  return res.json({ ok: true, token });
-});
+app.post("/api/admin/login", handleAdminLogin);
+app.post("/api/login", handleAdminLogin);
 
 app.post("/api/admin/logout", (req, res) => {
   res.clearCookie("admin_session");
@@ -402,6 +405,67 @@ app.post("/api/admin/players/reset-password", requireAdminAuth, async (req, res)
         ? "Đã gửi email đặt lại mật khẩu thành công."
         : result.error || "Gửi email thất bại.",
   });
+});
+
+// API kiểm tra trùng tên tài khoản / tên nhân vật / email trước khi đăng ký hoặc quên mật khẩu
+app.post("/api/auth/check-availability", async (req, res) => {
+  try {
+    const username = String(req.body?.username || "").trim();
+    const characterName = String(req.body?.character_name || "").trim();
+    const email = String(req.body?.email || "").trim().toLowerCase();
+
+    const { data: players, error: pErr } = await supabaseAdmin
+      .from("player_profiles")
+      .select("username, character_name, email");
+
+    if (pErr) {
+      return res.status(500).json({ ok: false, message: pErr.message });
+    }
+
+    const list = players || [];
+    const usernameTaken =
+      Boolean(username) &&
+      list.some((p) => String(p.username || "").trim().toLowerCase() === username.toLowerCase());
+
+    const characterTaken =
+      Boolean(characterName) &&
+      list.some(
+        (p) => String(p.character_name || "").trim().toLowerCase() === characterName.toLowerCase()
+      );
+
+    let emailTaken =
+      Boolean(email) &&
+      list.some((p) => String(p.email || "").trim().toLowerCase() === email);
+
+    if (email && !emailTaken) {
+      let page = 1;
+      const perPage = 200;
+      while (true) {
+        const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.listUsers({
+          page,
+          perPage,
+        });
+        if (authErr) break;
+        const users = authData?.users || [];
+        if (users.some((u) => String(u.email || "").trim().toLowerCase() === email)) {
+          emailTaken = true;
+          break;
+        }
+        if (users.length < perPage) break;
+        page += 1;
+      }
+    }
+
+    return res.json({
+      ok: true,
+      usernameTaken,
+      characterTaken,
+      emailTaken,
+    });
+  } catch (err) {
+    console.error("Check availability error:", err);
+    return res.status(500).json({ ok: false, message: "Lỗi máy chủ khi kiểm tra dữ liệu." });
+  }
 });
 
 // API công khai cho nút "Quên mật khẩu" từ client/game
