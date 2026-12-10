@@ -294,12 +294,8 @@ async function queryEmailLogsFiltered(q = "") {
 // --- Routes giao diện ---
 app.get("/", (req, res) => {
   const indexPath = path.join(__dirname, "public", "index.html");
-  const resetPath = path.join(__dirname, "public", "reset-password.html");
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
-  }
-  if (fs.existsSync(resetPath)) {
-    return res.sendFile(resetPath);
   }
   return res.status(404).send("Not Found");
 });
