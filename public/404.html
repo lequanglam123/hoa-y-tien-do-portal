@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404 - Not Found</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: #e5e5e5;
+      font-family: Arial, sans-serif;
+    }
+    .code-404 {
+      font-size: clamp(110px, 24vw, 240px);
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -8px;
+      display: flex;
+      align-items: center;
+      user-select: none;
+    }
+    .code-404 span:nth-child(1),
+    .code-404 span:nth-child(3) {
+      color: #84cc16;
+    }
+    .code-404 span:nth-child(2) {
+      color: #262626;
+    }
+    .btn-home {
+      margin-top: 24px;
+      padding: 10px 26px;
+      background: #262626;
+      color: #ffffff;
+      text-decoration: none;
+      border-radius: 4px;
+      font-size: 15px;
+      font-weight: 600;
+    }
+    .btn-home:hover {
+      background: #404040;
+    }
+  </style>
+</head>
+<body>
+  <div class="code-404" aria-label="404">
+    <span>4</span><span>0</span><span>4</span>
+  </div>
+  <a class="btn-home" href="/">Home</a>
+</body>
+</html>

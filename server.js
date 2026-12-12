@@ -45,14 +45,13 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
-// Phục vụ file tĩnh (public, public/admin, assets, fonts)
-app.use(express.static(path.join(__dirname, "public")));
-app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
-app.use("/assets", express.static(path.join(__dirname, "assets")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "assets", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
+function send404Page(res) {
+  const file404 = path.join(__dirname, "public", "404.html");
+  if (fs.existsSync(file404)) {
+    return res.status(404).sendFile(file404);
+  }
+  return res.status(404).send("Not Found");
+}
 
 // --- Helper xác thực Admin ---
 function signSessionToken(username) {
@@ -306,19 +305,33 @@ app.get("/", (req, res) => {
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
   }
-  return res.status(404).send("Not Found");
+  return send404Page(res);
 });
 
-app.get("/admin", (req, res) => {
+app.get(["/admin", "/admin/"], (req, res) => {
   if (!hasValidAccessKey(req)) {
-    return res.status(403).send("Truy cập bị từ chối.");
+    return send404Page(res);
   }
-  res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
+  return res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
 });
 
 app.get(["/reset-password", "/reset-password.html"], (req, res) => {
   res.sendFile(path.join(__dirname, "public", "reset-password.html"));
 });
+
+// Phục vụ file tĩnh (public, public/admin, assets, fonts)
+app.use(express.static(path.join(__dirname, "public")));
+app.use("/admin", (req, res, next) => {
+  if (!hasValidAccessKey(req)) {
+    return send404Page(res);
+  }
+  next();
+}, express.static(path.join(__dirname, "public", "admin")));
+app.use("/assets", express.static(path.join(__dirname, "assets")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "assets", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
 
 // --- API xác thực Admin ---
 app.post("/api/admin/login", handleAdminLogin);
@@ -790,9 +803,9 @@ app.post("/api/admin/emails/send", requireAdminAuth, async (req, res) => {
   }
 });
 
-// Fallback 404
+// Fallback 404 cho mọi route lạ (/abcxyz, /tùm lum, ...)
 app.use((req, res) => {
-  res.status(404).send("Not Found");
+  return send404Page(res);
 });
 
 app.listen(PORT, () => {
