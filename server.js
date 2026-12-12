@@ -87,8 +87,8 @@ function verifySessionToken(token) {
 }
 
 function hasValidAccessKey(req) {
-  if (!ADMIN_ACCESS_KEY) return true;
-  const key = req.query.k || req.headers["x-admin-key"] || req.cookies?.admin_key;
+  if (!ADMIN_ACCESS_KEY) return false;
+  const key = req.query.k || req.headers["x-admin-key"];
   return key === ADMIN_ACCESS_KEY;
 }
 
@@ -312,9 +312,6 @@ app.get("/", (req, res) => {
 app.get("/admin", (req, res) => {
   if (!hasValidAccessKey(req)) {
     return res.status(403).send("Truy cập bị từ chối.");
-  }
-  if (req.query.k) {
-    res.cookie("admin_key", req.query.k, { httpOnly: true, sameSite: "lax" });
   }
   res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
 });
