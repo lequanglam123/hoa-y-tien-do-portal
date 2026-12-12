@@ -14,7 +14,7 @@ const PORT = process.env.PORT || 3000;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-const ADMIN_ACCESS_KEY = (process.env.ADMIN_ACCESS_KEY || "").trim();
+const ADMIN_ACCESS_KEY = process.env.ADMIN_ACCESS_KEY || "";
 const ADMIN_USER = process.env.ADMIN_USER || "admin";
 const ADMIN_PASS = process.env.ADMIN_PASS || "";
 const ADMIN_TOKEN_SECRET = process.env.ADMIN_TOKEN_SECRET || "change-this-secret";
@@ -44,6 +44,15 @@ const supabaseAdmin = createClient(SUPABASE_URL || "", SUPABASE_SERVICE_ROLE_KEY
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
+
+// Phục vụ file tĩnh (public, public/admin, assets, fonts)
+app.use(express.static(path.join(__dirname, "public")));
+app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
+app.use("/assets", express.static(path.join(__dirname, "assets")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "assets", "fonts")));
+app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
 
 // --- Helper xác thực Admin ---
 function signSessionToken(username) {
@@ -77,16 +86,10 @@ function verifySessionToken(token) {
   }
 }
 
-function extractAccessKey(req) {
-  return String(
-    req.query?.k || req.headers["x-admin-key"] || req.cookies?.admin_key || ""
-  ).trim();
-}
-
 function hasValidAccessKey(req) {
   if (!ADMIN_ACCESS_KEY) return true;
-  const key = extractAccessKey(req);
-  return key.length > 0 && key === ADMIN_ACCESS_KEY;
+  const key = req.query.k || req.headers["x-admin-key"] || req.cookies?.admin_key;
+  return key === ADMIN_ACCESS_KEY;
 }
 
 function requireAdminAuth(req, res, next) {
@@ -199,23 +202,6 @@ function buildEmailHtml({ mailType, subject, bodyText, imageUrl, username, reset
   </div>`;
 }
 
-async function insertEmailLogSafe(payload) {
-  const { error } = await supabaseAdmin.from("email_logs").insert(payload);
-  if (error && error.message && error.message.includes("mail_type")) {
-    const fallbackPayload = { ...payload };
-    fallbackPayload.email_type = fallbackPayload.mail_type || "notice";
-    delete fallbackPayload.mail_type;
-    const { error: retryErr } = await supabaseAdmin.from("email_logs").insert(fallbackPayload);
-    if (retryErr) {
-      console.error("Lỗi ghi email_logs:", retryErr.message);
-    }
-    return;
-  }
-  if (error) {
-    console.error("Lỗi ghi email_logs:", error.message);
-  }
-}
-
 async function sendSingleEmail({ to, username, mailType, subject, bodyText, imageUrl, resetUrl }) {
   const html = buildEmailHtml({ mailType, subject, bodyText, imageUrl, username, resetUrl });
   const textFallback = `${subject || mailType}\n\n${bodyText || ""}${resetUrl ? `\nLink: ${resetUrl}` : ""}`;
@@ -244,14 +230,19 @@ async function sendSingleEmail({ to, username, mailType, subject, bodyText, imag
     }
   }
 
-  await insertEmailLogSafe({
+  const logPayload = {
     username: username || null,
     email: to,
     mail_type: mailType || "notice",
     subject: finalSubject,
     note,
     status,
-  });
+  };
+
+  const { error: logErr } = await supabaseAdmin.from("email_logs").insert(logPayload);
+  if (logErr) {
+    console.error("Lỗi ghi email_logs:", logErr.message);
+  }
 
   return { to, username: username || "", status, error: status === "failed" ? note : null };
 }
@@ -291,40 +282,14 @@ async function queryEmailLogsFiltered(q = "") {
 
   return (data || []).filter((row) => {
     if (!term) return true;
-    const typeVal = row.mail_type || row.email_type || "";
     return (
       String(row.email || "").toLowerCase().includes(term) ||
       String(row.username || "").toLowerCase().includes(term) ||
-      String(typeVal).toLowerCase().includes(term) ||
+      String(row.mail_type || "").toLowerCase().includes(term) ||
       String(row.subject || "").toLowerCase().includes(term)
     );
   });
 }
-
-// --- Route /admin đặt trước static để kiểm soát access key rõ ràng ---
-app.get(/^\/admin\/?$/, (req, res) => {
-  if (!hasValidAccessKey(req)) {
-    return res.status(403).send("Truy cập bị từ chối.");
-  }
-  if (req.query?.k) {
-    res.cookie("admin_key", String(req.query.k).trim(), {
-      httpOnly: true,
-      sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-  }
-  return res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
-});
-
-// Phục vụ file tĩnh (public, public/admin, assets, fonts)
-app.use(express.static(path.join(__dirname, "public")));
-app.use("/admin", express.static(path.join(__dirname, "public", "admin")));
-app.use("/assets", express.static(path.join(__dirname, "assets")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "public", "admin", "assets", "fonts")));
-app.use("/fonts", express.static(path.join(__dirname, "assets", "fonts")));
 
 // --- Routes giao diện ---
 app.get("/", (req, res) => {
@@ -342,6 +307,16 @@ app.get("/", (req, res) => {
     return res.sendFile(indexPath);
   }
   return res.status(404).send("Not Found");
+});
+
+app.get("/admin", (req, res) => {
+  if (!hasValidAccessKey(req)) {
+    return res.status(403).send("Truy cập bị từ chối.");
+  }
+  if (req.query.k) {
+    res.cookie("admin_key", req.query.k, { httpOnly: true, sameSite: "lax" });
+  }
+  res.sendFile(path.join(__dirname, "public", "admin", "admin.html"));
 });
 
 app.get(["/reset-password", "/reset-password.html"], (req, res) => {
