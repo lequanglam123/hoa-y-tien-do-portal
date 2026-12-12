@@ -173,33 +173,3 @@
   </script>
 </body>
 </html>
-```[cite: 7]
-
----
-
-### 4. `package.json` và `.gitignore`
-
-File `package.json`:
-
-```json
-{
-  "name": "game-admin-portal",
-  "version": "1.0.0",
-  "description": "Web Admin + API quản lý tài khoản người chơi",
-  "main": "server.js",
-  "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.5",
-    "express": "^4.21.1"
-  }
-}
-```
-
-File `.gitignore` (tạo mới ở thư mục gốc `game-admin-portal/.gitignore`):
-
-```gitignore
-node_modules/
-.env
