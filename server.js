@@ -293,8 +293,12 @@ async function queryEmailLogsFiltered(q = "") {
 // --- Routes giao diện ---
 app.get("/", (req, res) => {
   const rawUrl = String(req.originalUrl || "");
+  const typeParam = String(req.query?.type || "").toLowerCase();
+  const isSignupRedirect =
+    typeParam === "signup" || rawUrl.includes("type=signup");
   const isRecoveryRedirect =
-    rawUrl.includes("access_token=") || rawUrl.includes("type=recovery");
+    !isSignupRedirect &&
+    (typeParam === "recovery" || rawUrl.includes("type=recovery"));
 
   const resetPath = path.join(__dirname, "public", "reset-password.html");
   if (isRecoveryRedirect && fs.existsSync(resetPath)) {
@@ -304,6 +308,14 @@ app.get("/", (req, res) => {
   const indexPath = path.join(__dirname, "public", "index.html");
   if (fs.existsSync(indexPath)) {
     return res.sendFile(indexPath);
+  }
+  return send404Page(res);
+});
+
+app.get(["/verify-success", "/verify-success.html"], (req, res) => {
+  const verifyPath = path.join(__dirname, "public", "verify-success.html");
+  if (fs.existsSync(verifyPath)) {
+    return res.sendFile(verifyPath);
   }
   return send404Page(res);
 });
