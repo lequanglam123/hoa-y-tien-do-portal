@@ -331,7 +331,7 @@
     <div class="card">
       <form id="loginForm" class="login-form">
         <input id="usernameInput" type="text" placeholder="Tài khoản admin" value="admin" required />
-        <input id="passwordInput" type="password" placeholder="Mật khẩu admin" value="Admin@123456" required />
+        <input id="passwordInput" type="password" placeholder="Mật khẩu admin" required />
         <button type="submit" class="btn-reload">Đăng nhập</button>
       </form>
       <div id="loginError" class="error-text"></div>
@@ -417,6 +417,7 @@
 
   <script>
     const TOKEN_KEY = 'admin_portal_token';
+    const ADMIN_KEY_STORAGE = 'admin_portal_access_key';
     let currentTab = 'players';
 
     const loginShell = document.getElementById('loginShell');
@@ -448,6 +449,15 @@
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+    }
+
+    function getAdminKey() {
+      const fromUrl = new URLSearchParams(window.location.search).get('k');
+      if (fromUrl) {
+        sessionStorage.setItem(ADMIN_KEY_STORAGE, fromUrl.trim());
+        return fromUrl.trim();
+      }
+      return (sessionStorage.getItem(ADMIN_KEY_STORAGE) || '').trim();
     }
 
     function getToken() {
@@ -502,6 +512,10 @@
       const token = getToken();
       if (token) {
         headers.Authorization = `Bearer ${token}`;
+      }
+      const adminKey = getAdminKey();
+      if (adminKey && !headers['X-Admin-Key']) {
+        headers['X-Admin-Key'] = adminKey;
       }
 
       const res = await fetch(url, {
@@ -708,13 +722,28 @@
 
       const username = document.getElementById('usernameInput').value.trim();
       const password = document.getElementById('passwordInput').value;
+      const adminKey = getAdminKey();
 
       try {
-        const res = await fetch('/api/login', {
+        const loginUrl = adminKey
+          ? `/api/login?k=${encodeURIComponent(adminKey)}`
+          : '/api/login';
+
+        const headers = { 'Content-Type': 'application/json' };
+        if (adminKey) {
+          headers['X-Admin-Key'] = adminKey;
+        }
+
+        const res = await fetch(loginUrl, {
           method: 'POST',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, password }),
+          headers,
+          body: JSON.stringify({
+            username,
+            password,
+            k: adminKey,
+            accessKey: adminKey,
+          }),
         });
 
         const data = await res.json();
@@ -741,6 +770,7 @@
       try {
         await apiFetch('/api/logout', { method: 'POST' });
       } catch (_) {}
+      sessionStorage.removeItem(ADMIN_KEY_STORAGE);
       showLogin('');
     }
 
