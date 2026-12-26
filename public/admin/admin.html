@@ -24,11 +24,12 @@
       margin: 0;
       font-family: 'Be Vietnam Pro', sans-serif;
       color: #0f172a;
-      min-height: 100vh;
+      height: 100vh;
+      overflow: hidden;
       display: flex;
       justify-content: center;
       align-items: flex-start;
-      padding: 126px 24px 36px;
+      padding: 122px 24px 20px;
       background:
         linear-gradient(180deg, rgba(235, 245, 255, 0.45) 0%, rgba(255, 255, 255, 0.25) 50%, rgba(235, 245, 255, 0.45) 100%),
         url('/images/bg.png') center center / cover no-repeat fixed;
@@ -77,23 +78,34 @@
     .page-shell {
       width: 100%;
       max-width: 1120px;
+      height: 100%;
       display: flex;
       flex-direction: column;
+      min-height: 0;
     }
 
     .page-shell.login-shell {
       max-width: 480px;
+      height: auto;
       margin-top: 32px;
     }
 
     .card {
       width: 100%;
+      height: 100%;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
       background: rgba(255, 255, 255, 0.86);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.9);
       border-radius: 14px;
-      padding: 20px 26px 26px;
+      padding: 20px 26px 22px;
       box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
+    }
+
+    .login-shell .card {
+      height: auto;
     }
 
     .panel-header {
@@ -102,7 +114,8 @@
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+      flex-shrink: 0;
     }
 
     .system-heading {
@@ -194,12 +207,26 @@
       white-space: nowrap;
     }
 
+    #playersSection,
+    #emailSection {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #playersSection.hidden,
+    #emailSection.hidden {
+      display: none;
+    }
+
     .toolbar {
       display: flex;
       gap: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       align-items: center;
       flex-wrap: wrap;
+      flex-shrink: 0;
     }
 
     .toolbar input {
@@ -211,14 +238,19 @@
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
       gap: 10px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
+      flex-shrink: 0;
     }
 
+    /* Vùng bảng cuộn 1 chỗ: kéo lên sẽ ẩn ngay dưới thead */
     .table-wrap {
-      overflow-x: auto;
-      background: rgba(255, 255, 255, 0.92);
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      background: rgba(255, 255, 255, 0.94);
       border-radius: 10px;
-      border: 1px solid rgba(203, 213, 225, 0.85);
+      border: 1px solid rgba(203, 213, 225, 0.9);
+      scrollbar-gutter: stable;
     }
 
     table {
@@ -234,11 +266,15 @@
       vertical-align: middle;
     }
 
-    th {
-      background: rgba(248, 250, 252, 0.98);
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      background: #f8fafc;
       color: #1e293b;
       font-weight: 700;
       white-space: nowrap;
+      box-shadow: inset 0 -1px 0 #cbd5e1;
     }
 
     td {
@@ -278,16 +314,21 @@
 
     .notice-text {
       color: #b45309;
-      margin-bottom: 12px;
+      margin-bottom: 10px;
       font-size: 14px;
       font-weight: 600;
-      min-height: 20px;
+      flex-shrink: 0;
+    }
+
+    .notice-text:empty {
+      display: none;
     }
 
     .hidden { display: none; }
 
     @media (max-width: 640px) {
-      body { padding: 104px 16px 24px; }
+      body { padding: 102px 14px 16px; }
+      .card { padding: 16px; }
       .outer-brand { top: 12px; left: 16px; gap: 10px; }
       .logo-img { height: 64px; max-width: 150px; }
       .calligraphy-mark { font-size: 34px; }
