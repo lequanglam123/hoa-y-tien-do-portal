@@ -10,6 +10,10 @@
   <style>
     *, *::before, *::after { box-sizing: border-box; }
 
+    :root {
+      --header-height: 92px;
+    }
+
     @font-face {
       font-family: 'ThuPhapViet';
       src:
@@ -27,30 +31,46 @@
       min-height: 100vh;
       display: flex;
       justify-content: center;
-      align-items: center;
-      padding: 110px 24px 28px;
+      align-items: flex-start;
+      padding: calc(var(--header-height) + 16px) 24px 36px;
       background:
         linear-gradient(180deg, rgba(235, 245, 255, 0.45) 0%, rgba(255, 255, 255, 0.25) 50%, rgba(235, 245, 255, 0.45) 100%),
         url('/images/bg.png') center center / cover no-repeat fixed;
     }
 
-    .outer-brand {
+    /* Thanh logo + chữ cố định trên cùng: bảng luôn chui xuống dưới thanh này */
+    .top-brand-bar {
       position: fixed;
-      top: 16px;
-      left: 24px;
-      z-index: 20;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--header-height);
+      z-index: 40;
       display: flex;
       align-items: center;
-      justify-content: flex-start;
+      padding: 8px 24px;
+      background: rgba(240, 247, 255, 0.86);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.75);
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+    }
+
+    .brand-inner {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
       gap: 14px;
     }
 
     .logo-img {
-      height: 88px;
-      max-width: 220px;
+      height: 68px;
+      max-width: 180px;
       width: auto;
       object-fit: contain;
       filter: drop-shadow(0 3px 10px rgba(15, 23, 42, 0.25));
+      flex-shrink: 0;
     }
 
     .logo-img.hidden-img {
@@ -59,11 +79,11 @@
 
     .calligraphy-mark {
       font-family: 'ThuPhapViet', 'Pinyon Script', 'Dancing Script', cursive;
-      font-size: 46px;
+      font-size: 40px;
       font-weight: 700;
-      line-height: 1.3;
+      line-height: 1.2;
       letter-spacing: 0.5px;
-      padding: 6px 8px 8px 2px;
+      padding: 4px 8px 6px 2px;
       background: linear-gradient(135deg, #172554 0%, #1d4ed8 55%, #92400e 100%);
       background-clip: text;
       -webkit-background-clip: text;
@@ -74,20 +94,21 @@
 
     .page-shell {
       width: 100%;
-      max-width: 1060px;
+      max-width: 1120px;
       display: flex;
       flex-direction: column;
     }
 
     .page-shell.login-shell {
       max-width: 480px;
+      margin-top: 32px;
     }
 
     .card {
       width: 100%;
-      background: rgba(255, 255, 255, 0.78);
+      background: rgba(255, 255, 255, 0.86);
       backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.9);
       border-radius: 14px;
       padding: 20px 26px 26px;
       box-shadow: 0 16px 40px rgba(15, 23, 42, 0.14);
@@ -112,13 +133,20 @@
       text-align: left;
     }
 
+    .nav-tabs,
+    .tab-btn,
+    .toolbar button {
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
     .nav-tabs {
       display: flex;
       gap: 8px;
     }
 
     .tab-btn {
-      background: rgba(255, 255, 255, 0.85);
+      background: rgba(255, 255, 255, 0.9);
       color: #1e293b;
       border: 1px solid #cbd5e1;
     }
@@ -136,7 +164,7 @@
     }
 
     input, select {
-      background: rgba(255, 255, 255, 0.95);
+      background: rgba(255, 255, 255, 0.96);
       color: #0f172a;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
@@ -162,51 +190,26 @@
       gap: 6px;
     }
 
-    .btn-reload {
-      background: #2563eb;
-      color: #ffffff;
-    }
-
-    .btn-reload:hover {
-      background: #1d4ed8;
-    }
+    .btn-reload { background: #2563eb; color: #ffffff; }
+    .btn-reload:hover { background: #1d4ed8; }
 
     .btn-logout {
-      background: rgba(255, 255, 255, 0.9);
+      background: rgba(255, 255, 255, 0.92);
       color: #dc2626;
       border: 1px solid #fca5a5;
     }
+    .btn-logout:hover { background: #fef2f2; }
 
-    .btn-logout:hover {
-      background: #fef2f2;
-    }
+    .btn-ban { background: #ef4444; color: #ffffff; padding: 6px 11px; font-size: 13px; }
+    .btn-unban { background: #16a34a; color: #ffffff; padding: 6px 11px; font-size: 13px; }
+    .btn-reset { background: #f59e0b; color: #ffffff; padding: 6px 11px; font-size: 13px; }
+    .btn-mail { background: #0284c7; color: #ffffff; padding: 6px 11px; font-size: 13px; }
 
-    .btn-ban {
-      background: #ef4444;
-      color: #ffffff;
-      padding: 6px 12px;
-      font-size: 13px;
-    }
-
-    .btn-unban {
-      background: #16a34a;
-      color: #ffffff;
-      padding: 6px 12px;
-      font-size: 13px;
-    }
-
-    .btn-reset {
-      background: #f59e0b;
-      color: #ffffff;
-      padding: 6px 12px;
-      font-size: 13px;
-    }
-
-    .btn-mail {
-      background: #0284c7;
-      color: #ffffff;
-      padding: 6px 12px;
-      font-size: 13px;
+    .action-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
     }
 
     .toolbar {
@@ -231,9 +234,9 @@
 
     .table-wrap {
       overflow-x: auto;
-      background: rgba(255, 255, 255, 0.86);
+      background: rgba(255, 255, 255, 0.92);
       border-radius: 10px;
-      border: 1px solid rgba(203, 213, 225, 0.8);
+      border: 1px solid rgba(203, 213, 225, 0.85);
     }
 
     table {
@@ -243,20 +246,29 @@
 
     th, td {
       text-align: left;
-      padding: 13px 14px;
+      padding: 12px 14px;
       border-bottom: 1px solid rgba(226, 232, 240, 0.9);
       font-size: 14px;
+      vertical-align: middle;
     }
 
-    th {
-      background: rgba(248, 250, 252, 0.92);
+    /* Giữ tiêu đề cột bảng bám ngay dưới thanh logo khi cuộn dọc */
+    thead th {
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      background: rgba(248, 250, 252, 0.98);
       color: #1e293b;
       font-weight: 700;
+      white-space: nowrap;
+      box-shadow: inset 0 -1px 0 rgba(203, 213, 225, 0.9);
     }
 
-    tr:last-child td {
-      border-bottom: none;
+    td {
+      overflow-wrap: anywhere;
     }
+
+    tr:last-child td { border-bottom: none; }
 
     .empty-cell {
       text-align: center;
@@ -271,17 +283,14 @@
       border-radius: 999px;
       font-size: 12px;
       font-weight: 700;
+      white-space: nowrap;
+      max-width: 200px;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .badge.active {
-      background: #dcfce7;
-      color: #15803d;
-    }
-
-    .badge.banned {
-      background: #fee2e2;
-      color: #b91c1c;
-    }
+    .badge.active { background: #dcfce7; color: #15803d; }
+    .badge.banned { background: #fee2e2; color: #b91c1c; }
 
     .error-text {
       color: #dc2626;
@@ -298,34 +307,24 @@
       min-height: 20px;
     }
 
-    .hidden {
-      display: none;
-    }
+    .hidden { display: none; }
 
     @media (max-width: 640px) {
-      body {
-        padding: 96px 16px 24px;
-      }
-      .outer-brand {
-        top: 12px;
-        left: 16px;
-        gap: 10px;
-      }
-      .logo-img {
-        height: 64px;
-        max-width: 150px;
-      }
-      .calligraphy-mark {
-        font-size: 34px;
-      }
+      :root { --header-height: 76px; }
+      .top-brand-bar { padding: 8px 16px; }
+      .logo-img { height: 54px; max-width: 136px; }
+      .calligraphy-mark { font-size: 32px; }
+      body { padding: calc(var(--header-height) + 12px) 16px 24px; }
     }
   </style>
 </head>
 <body>
-  <div class="outer-brand">
-    <img src="/images/logo.png" alt="Logo Họa Ý Tiên Đồ" class="logo-img" onerror="this.classList.add('hidden-img')" />
-    <span class="calligraphy-mark">Họa Ý Tiên Đồ</span>
-  </div>
+  <header class="top-brand-bar">
+    <div class="brand-inner">
+      <img src="/images/logo.png" alt="Logo Họa Ý Tiên Đồ" class="logo-img" onerror="this.classList.add('hidden-img')" />
+      <span class="calligraphy-mark">Họa Ý Tiên Đồ</span>
+    </div>
+  </header>
 
   <div id="loginShell" class="page-shell login-shell">
     <div class="card">
@@ -350,7 +349,6 @@
 
       <div id="noticeBox" class="notice-text"></div>
 
-      <!-- MỤC 1: TÀI KHOẢN & NHÂN VẬT -->
       <div id="playersSection">
         <div class="toolbar">
           <input id="searchInput" type="text" placeholder="Tìm kiếm tài khoản, nhân vật..." />
@@ -375,7 +373,6 @@
         </div>
       </div>
 
-      <!-- MỤC 2: QUẢN LÝ EMAIL -->
       <div id="emailSection" class="hidden">
         <div class="toolbar">
           <input id="emailSearchInput" type="text" placeholder="Tìm kiếm email, tài khoản, loại mail..." />
@@ -460,16 +457,10 @@
       return (sessionStorage.getItem(ADMIN_KEY_STORAGE) || '').trim();
     }
 
-    function getToken() {
-      return localStorage.getItem(TOKEN_KEY) || '';
-    }
-
+    function getToken() { return localStorage.getItem(TOKEN_KEY) || ''; }
     function setToken(token) {
-      if (token) {
-        localStorage.setItem(TOKEN_KEY, token);
-      } else {
-        localStorage.removeItem(TOKEN_KEY);
-      }
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
     }
 
     function switchTab(tab) {
@@ -505,24 +496,13 @@
     }
 
     async function apiFetch(url, options = {}) {
-      const headers = {
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      };
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
       const token = getToken();
-      if (token) {
-        headers.Authorization = `Bearer ${token}`;
-      }
+      if (token) headers.Authorization = `Bearer ${token}`;
       const adminKey = getAdminKey();
-      if (adminKey && !headers['X-Admin-Key']) {
-        headers['X-Admin-Key'] = adminKey;
-      }
+      if (adminKey && !headers['X-Admin-Key']) headers['X-Admin-Key'] = adminKey;
 
-      const res = await fetch(url, {
-        ...options,
-        credentials: 'include',
-        headers,
-      });
+      const res = await fetch(url, { ...options, credentials: 'include', headers });
       if (res.status === 401) {
         showLogin('Phiên đăng nhập hết hạn, vui lòng đăng nhập lại.');
         throw new Error('Unauthorized');
@@ -533,9 +513,7 @@
     function renderPlayers(players) {
       if (!Array.isArray(players) || players.length === 0) {
         playersTbody.innerHTML = `
-          <tr>
-            <td colspan="6" class="empty-cell">Chưa có dữ liệu tài khoản hoặc nhân vật nào</td>
-          </tr>
+          <tr><td colspan="6" class="empty-cell">Chưa có dữ liệu tài khoản hoặc nhân vật nào</td></tr>
         `;
         return;
       }
@@ -554,20 +532,22 @@
             <td>${escapeHtml(characterName)}</td>
             <td>${escapeHtml(mapName)}</td>
             <td>
-              <span class="badge ${isBanned ? 'banned' : 'active'}">
+              <span class="badge ${isBanned ? 'banned' : 'active'}" title="${escapeHtml(activityState)}">
                 ${isBanned ? 'Đang khóa' : escapeHtml(activityState)}
               </span>
             </td>
             <td>
-              <button type="button" class="${isBanned ? 'btn-unban' : 'btn-ban'}" onclick="toggleBan('${escapeHtml(playerId)}')">
-                ${isBanned ? 'Mở khóa' : 'Khóa'}
-              </button>
-              <button type="button" class="btn-reset" onclick="resetPassword('${escapeHtml(playerId)}')">
-                Reset MK
-              </button>
-              <button type="button" class="btn-mail" onclick="openMailForUser('${escapeHtml(p.username || '')}', '${escapeHtml(p.email || '')}', '${escapeHtml(playerId)}')">
-                Gửi mail
-              </button>
+              <div class="action-group">
+                <button type="button" class="${isBanned ? 'btn-unban' : 'btn-ban'}" onclick="toggleBan('${escapeHtml(playerId)}')">
+                  ${isBanned ? 'Mở khóa' : 'Khóa'}
+                </button>
+                <button type="button" class="btn-reset" onclick="resetPassword('${escapeHtml(playerId)}')">
+                  Reset MK
+                </button>
+                <button type="button" class="btn-mail" onclick="openMailForUser('${escapeHtml(p.username || '')}', '${escapeHtml(p.email || '')}', '${escapeHtml(playerId)}')">
+                  Gửi mail
+                </button>
+              </div>
             </td>
           </tr>
         `;
@@ -577,9 +557,7 @@
     function renderEmails(logs) {
       if (!Array.isArray(logs) || logs.length === 0) {
         emailTbody.innerHTML = `
-          <tr>
-            <td colspan="6" class="empty-cell">Chưa có lịch sử gửi/nhận email nào</td>
-          </tr>
+          <tr><td colspan="6" class="empty-cell">Chưa có lịch sử gửi/nhận email nào</td></tr>
         `;
         return;
       }
@@ -616,9 +594,7 @@
         }
         renderPlayers(data.players || data.data || []);
       } catch (err) {
-        if (err.message !== 'Unauthorized') {
-          noticeBox.textContent = 'Không tải được danh sách tài khoản.';
-        }
+        if (err.message !== 'Unauthorized') noticeBox.textContent = 'Không tải được danh sách tài khoản.';
       }
     }
 
@@ -627,9 +603,7 @@
       try {
         const q = encodeURIComponent(emailSearchInput.value.trim());
         let res = await apiFetch(`/api/emails?q=${q}`);
-        if (res.status === 404) {
-          res = await apiFetch(`/api/email-logs?q=${q}`);
-        }
+        if (res.status === 404) res = await apiFetch(`/api/email-logs?q=${q}`);
         const data = await res.json();
         if (!res.ok) {
           noticeBox.textContent = data.message || data.error || 'Chưa tải được bảng email_logs.';
@@ -638,32 +612,22 @@
         }
         renderEmails(data.emails || data.logs || data.data || []);
       } catch (err) {
-        if (err.message !== 'Unauthorized') {
-          noticeBox.textContent = 'Không tải được danh sách email.';
-        }
+        if (err.message !== 'Unauthorized') noticeBox.textContent = 'Không tải được danh sách email.';
       }
     }
 
     window.toggleBan = async function toggleBan(id) {
       try {
-        const res = await apiFetch(`/api/players/${encodeURIComponent(id)}/toggle-ban`, {
-          method: 'POST',
-        });
-        if (res.ok) {
-          await loadPlayers();
-        }
+        const res = await apiFetch(`/api/players/${encodeURIComponent(id)}/toggle-ban`, { method: 'POST' });
+        if (res.ok) await loadPlayers();
       } catch (_) {}
     };
 
     window.resetPassword = async function resetPassword(id) {
       try {
-        const res = await apiFetch(`/api/players/${encodeURIComponent(id)}/reset-password`, {
-          method: 'POST',
-        });
+        const res = await apiFetch(`/api/players/${encodeURIComponent(id)}/reset-password`, { method: 'POST' });
         const data = await res.json();
-        if (res.ok && (data.message || data.error)) {
-          noticeBox.textContent = data.message || data.error;
-        }
+        if (res.ok && (data.message || data.error)) noticeBox.textContent = data.message || data.error;
       } catch (_) {}
     };
 
@@ -688,31 +652,20 @@
       };
 
       try {
-        let res = await apiFetch('/api/emails/send', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        if (res.status === 404) {
-          res = await apiFetch('/api/email-logs', {
-            method: 'POST',
-            body: JSON.stringify(payload),
-          });
-        }
+        let res = await apiFetch('/api/emails/send', { method: 'POST', body: JSON.stringify(payload) });
+        if (res.status === 404) res = await apiFetch('/api/email-logs', { method: 'POST', body: JSON.stringify(payload) });
         const data = await res.json();
         if (!res.ok) {
           noticeBox.textContent = data.message || data.error || 'Gửi/lưu email thất bại.';
           return;
         }
-
         noticeBox.textContent = data.message || 'Đã cập nhật trạng thái email.';
         document.getElementById('mailSubjectInput').value = '';
         document.getElementById('mailNoteInput').value = '';
         sendEmailForm.dataset.userId = '';
         await loadEmails();
       } catch (err) {
-        if (err.message !== 'Unauthorized') {
-          noticeBox.textContent = 'Không gửi được yêu cầu email.';
-        }
+        if (err.message !== 'Unauthorized') noticeBox.textContent = 'Không gửi được yêu cầu email.';
       }
     });
 
@@ -725,25 +678,15 @@
       const adminKey = getAdminKey();
 
       try {
-        const loginUrl = adminKey
-          ? `/api/login?k=${encodeURIComponent(adminKey)}`
-          : '/api/login';
-
+        const loginUrl = adminKey ? `/api/login?k=${encodeURIComponent(adminKey)}` : '/api/login';
         const headers = { 'Content-Type': 'application/json' };
-        if (adminKey) {
-          headers['X-Admin-Key'] = adminKey;
-        }
+        if (adminKey) headers['X-Admin-Key'] = adminKey;
 
         const res = await fetch(loginUrl, {
           method: 'POST',
           credentials: 'include',
           headers,
-          body: JSON.stringify({
-            username,
-            password,
-            k: adminKey,
-            accessKey: adminKey,
-          }),
+          body: JSON.stringify({ username, password, k: adminKey, accessKey: adminKey }),
         });
 
         const data = await res.json();
@@ -767,9 +710,7 @@
     emailSearchInput.addEventListener('input', loadEmails);
 
     async function handleLogout() {
-      try {
-        await apiFetch('/api/logout', { method: 'POST' });
-      } catch (_) {}
+      try { await apiFetch('/api/logout', { method: 'POST' }); } catch (_) {}
       sessionStorage.removeItem(ADMIN_KEY_STORAGE);
       showLogin('');
     }
@@ -777,9 +718,7 @@
     logoutBtn.addEventListener('click', handleLogout);
     logoutBtnEmail.addEventListener('click', handleLogout);
 
-    if (getToken()) {
-      showPortal();
-    }
+    if (getToken()) showPortal();
   </script>
 </body>
 </html>
